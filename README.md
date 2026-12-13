@@ -4,6 +4,10 @@ Jeu de stratégie spatiale en 3D isométrique stylisée, jouable dans le navigat
 
 ## Lancer le jeu
 
+**En ligne :** https://klem38fr.github.io/orbita/ (GitHub Pages, branche `main`, dossier racine).
+
+En local :
+
 Le jeu tient dans `index.html`, qui charge ses fichiers voisins (`models/`, `icons/`, `img/`). Il doit donc être servi par un serveur web : ouvert par double-clic (`file://`), Chrome bloque la lecture des modèles.
 
 ```bash
