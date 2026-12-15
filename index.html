@@ -366,7 +366,7 @@ function arrive(m){
   if(m.ph==='back'){for(const[k,n]of Object.entries(m.ships))G.ships[k]=(G.ships[k]||0)+n;for(const k of RK)G.res[k]+=m.cargo[k];const c=RK.reduce((s,k)=>s+m.cargo[k],0);log('Flotte de retour'+(c>0?' avec '+RK.map(k=>fmt(m.cargo[k])+' '+RN[k]).join(', '):'')+'.','g');G.missions=G.missions.filter(x=>x!==m);return}
   m.ph='back';m.at=G.t+m.T;
   if(m.type==='col'){const e=sysE(m.pos);if(e&&!e.col&&!e.pir&&G.planets.length<maxPlanets()&&rl('astro')>=astroReq(e)){const p=genPlanet(e,false);G.planets.push(p);e.col=p.id;m.ships.colony--;G.res.f+=500;G.res.c+=300;log('Colonie fondée sur '+p.name+' !','g');modal('Nouvelle colonie','<p>'+p.name+' ('+TY[p.type].n.toLowerCase()+', '+p.temp+' °C, '+p.tiles.length+' cases) rejoint votre empire. Ouvrez-la depuis les pastilles en haut de la vue.</p>')}else log('Colonisation impossible : emplacement pris ou limite de colonies atteinte.','w')}
-  else if(m.type==='exp'){m.ph='wait';m.V=fleetVal(m.ships);m.ev=Math.floor(Math.random()*EV.length);showEvent(m)}
+  else if(m.type==='exp'){m.ph='wait';m.V=fleetVal(m.ships);m.ev=Math.floor(Math.random()*EV.length);if(OFF)OFF.ev.push(m);else showEvent(m)}
   else if(m.type==='rec'){let room=cargoOf(m.ships);for(const k of['f','c']){const v=Math.min(room,G.debris[k]);G.debris[k]-=v;m.cargo[k]+=v;room-=v}log('Débris collectés.','g')}
   else if(m.type==='atk'){
     const e=sysE(m.pos);if(!e||!e.pir){log('Plus aucun repaire à cette position : la flotte rentre.','i');return}
@@ -414,6 +414,55 @@ function tick(dt){
   if(G.t>=G.nextRaid){if(pirBases().length)spawnRaid();else G.nextRaid=G.t+600}
   for(const r of[...G.raids])if(G.t>=r.at){G.raids=G.raids.filter(x=>x!==r);resolveRaid(r);dirty=true}
   acc+=dt;if(acc>1){acc=0;checkObj()}
+}
+
+/* ---------- Progression hors ligne ---------- */
+// Rejoue `sec` secondes à vitesse x1 : production (plafonnée au stockage), bâtiments, recherche,
+// chantier spatial et trajets des flottes. Les attaques (raids pirates, assauts de vos flottes) sont suspendues.
+let OFF=null;
+const offT=s=>{s=Math.floor(s);const j=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(j?j+' j ':'')+(j||h?h+' h ':'')+(j?'':m+' min'+(h?'':' '+(s%60)+' s'))};
+function offline(sec){
+  if(!(sec>=1))return null;
+  const r0={...G.res},sh0={...G.ships},sat0=G.planets.reduce((a,p)=>a+(p.sats||0),0),o={sec,b:[],r:[],m:0,ev:[]};
+  G.nextRaid+=sec;for(const r of G.raids)r.at+=sec;
+  const isAtk=m=>m.type==='atk'&&m.ph==='go';
+  for(const m of G.missions)if(isAtk(m))m.at+=sec;
+  OFF=o;
+  try{
+    let left=sec;
+    while(left>1e-6){
+      let d=Math.min(left,60);
+      for(const p of G.planets)for(const x of p.tiles)if(x.w)d=Math.min(d,Math.max(x.w.left,1e-3));
+      if(G.rq)d=Math.min(d,Math.max(G.rq.left,1e-3));
+      const q=G.sq[0];if(q)d=Math.min(d,Math.max(q.k==='sat'?q.per-q.p:q.n*q.per-q.p,1e-3));
+      for(const m of G.missions)if(m.ph!=='wait'&&!isAtk(m))d=Math.min(d,Math.max(m.at-G.t,1e-3));
+      G.t+=d;left-=d;
+      const tp=totProd(),cap=capRes();
+      for(const k of RK){const r=tp[k];if(r>=0){if(G.res[k]<cap)G.res[k]=Math.min(cap,G.res[k]+r*d)}else G.res[k]=Math.max(0,G.res[k]+r*d)}
+      for(const p of G.planets)for(const x of p.tiles){if(!x.w)continue;x.w.left-=d;if(x.w.left<=1e-9){x.b={t:x.w.k,l:x.w.to};log(B[x.w.k].n+' niveau '+x.w.to+' terminé sur '+p.name+'.','g');o.b.push(B[x.w.k].n+' niv. '+x.w.to+' ('+p.name+')');x.w=null}}
+      if(G.rq){G.rq.left-=d;if(G.rq.left<=1e-9){G.rs[G.rq.k]=G.rq.to;log(R[G.rq.k].n+' niveau '+G.rq.to+' acquise.','g');o.r.push(R[G.rq.k].n+' niv. '+G.rq.to);if(G.rq.k==='gate'){G.won.sci=1;modal('La Porte stellaire s’ouvre','<p>Un anneau de lumière relie votre système à une galaxie lointaine. <b>Victoire scientifique.</b></p>')}G.rq=null}}
+      const s0=G.sq[0];if(s0){s0.p+=d+1e-9;while(s0.n>0&&s0.p>=s0.per){s0.p-=s0.per;s0.n--;if(s0.k==='sat'){const pp=G.planets.find(x=>x.id===s0.pid);if(pp)pp.sats=(pp.sats||0)+1}else G.ships[s0.k]=(G.ships[s0.k]||0)+1}if(s0.n<=0){G.sq.shift();log('Chantier : '+qn(s0.k)+' terminés.','g')}}
+      for(const m of[...G.missions])if(m.ph!=='wait'&&!isAtk(m)&&G.t>=m.at){arrive(m);o.m++}
+    }
+  }finally{OFF=null}
+  checkObj();dirty=true;
+  o.res=RK.map(k=>G.res[k]-r0[k]);
+  o.sh=Object.keys(S).filter(k=>(G.ships[k]||0)>(sh0[k]||0)).map(k=>((G.ships[k]||0)-(sh0[k]||0))+' × '+S[k].n);
+  const ns=G.planets.reduce((a,p)=>a+(p.sats||0),0)-sat0;if(ns>0)o.sh.push(ns+' × '+SAT.n);
+  log('Retour après '+offT(sec)+' d’absence : production et chantiers rattrapés.','i');
+  return o;
+}
+function offlineReport(o){
+  if(!o||o.sec<60)return;
+  const li=a=>'<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+  let h='<p>Vous avez été absent <b>'+offT(o.sec)+'</b>. Le temps a été rattrapé en vitesse x1.</p>';
+  h+='<p><b>Ressources :</b> '+RK.map((k,i)=>fmtR(o.res[i])+' '+RN[k]).join(', ')+'</p>';
+  if(o.b.length)h+='<p><b>Bâtiments terminés :</b></p>'+li(o.b);
+  if(o.r.length)h+='<p><b>Recherches terminées :</b></p>'+li(o.r);
+  if(o.sh.length)h+='<p><b>Chantier spatial :</b> '+o.sh.join(', ')+'</p>';
+  if(o.m)h+='<p><b>Flottes :</b> '+o.m+' étape'+(o.m>1?'s':'')+' de mission accomplie'+(o.m>1?'s':'')+'.</p>';
+  h+='<p class="mut">Le stockage plafonne la récolte. Les raids pirates et vos assauts ont été suspendus pendant l’absence : leurs comptes à rebours reprennent là où ils s’étaient arrêtés.</p>';
+  modal('Pendant votre absence',h);
 }
 
 /* ---------- Interface ---------- */
@@ -815,7 +864,9 @@ function placeLabels(){
 }
 let last=performance.now(),uiT=0,saveT=0;
 function frame(now){
-  const dt=Math.min(.25,(now-last)/1000);last=now;
+  let dt=Math.min(.25,(now-last)/1000);last=now;
+  const wall=Date.now(),gap=(wall-(G.wall||wall))/1000;G.wall=wall;
+  if(gap>5&&G.speed>0){const o=offline(gap);offlineReport(o);for(const m of o.ev)showEvent(m);rebuildAll();renderTop();dt=0}
   if(G.speed>0){let s=dt*G.speed;while(s>0){const d=Math.min(s,.5);tick(d);s-=d}}
   uiT+=dt;if(uiT>.25){uiT=0;renderTop();if(dirty)renderPanel();else updLive()}
   saveT+=dt;if(saveT>5){saveT=0;save()}
@@ -843,11 +894,13 @@ function frame(now){
 /* ---------- Démarrage ---------- */
 const loaded=load();if(!loaded)newGame();
 G.speed=1;
+const offRep=loaded&&G.wall?offline((Date.now()-G.wall)/1000):null;G.wall=Date.now();
+offlineReport(offRep);
 renderPanel();renderTop();
 initView();
 for(const m of G.missions)if(m.ph==='wait')showEvent(m);
 if(!loaded)modal('Bienvenue sur Orbita','<p>Vous gouvernez <b>Nouvelle Aube</b>, une planète tempérée au coeur d’un système hostile. Bâtissez mines et centrales sur le diorama, faites progresser la recherche, armez-vous contre les pirates, puis colonisez le système et explorez l’espace profond.</p><p class="mut">Commencez par toucher un gisement orange pour y poser une foreuse de ferrite. Les objectifs vous guident pas à pas.</p>',[{l:'Commencer',p:1}]);
-document.addEventListener('visibilitychange',save);
+document.addEventListener('visibilitychange',save);addEventListener('pagehide',save);
 requestAnimationFrame(frame);
 }
 </script>
