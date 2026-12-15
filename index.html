@@ -198,15 +198,15 @@ function genPlanet(e,home){
   const dm={lava:[4,2,1],desert:[3,3,1],temperate:[3,3,2],ocean:[2,3,3],ice:[2,2,4]}[e.type];
   pick(dm[0],'f');pick(dm[1],'c');pick(dm[2],'d');pick(Math.round(tiles.length*.1),'x');
   tiles.forEach(t=>{if(t.terr==='x')t.h=+(t.h+.45).toFixed(2)});
-  return{id:'p'+e.s+'-'+e.pos,sys:e.s,pos:e.pos,name:e.name,type:e.type,temp:tempAt(e.s,e.pos),R,tiles};
+  return{id:'p'+e.s+'-'+e.pos,sys:e.s,pos:e.pos,name:e.name,type:e.type,temp:tempAt(e.s,e.pos),R,tiles,res:{f:0,c:0,d:0}};
 }
 
 /* ---------- État ---------- */
 let G;
 function newGame(){
   SYS=SYS0.map(x=>({...x}));const seed=Math.floor(Math.random()*1e9);const systems=genSystems(seed);
-  G={v:3,sysMeta:SYS,t:0,speed:1,res:{f:500,c:300,d:100},x:0,spent:0,systems,planets:[],cur:0,rs:{},rq:null,sq:[],ships:{},missions:[],raids:[],nextRaid:1200,raidN:0,debris:{f:0,c:0},log:[],obj:0,piv:{},won:{},expDone:0,tab:'planet',sel:null,selPos:'0:'+HOMEP,mid:1};
-  const he=systems[0][HOMEP-1];he.R=5;he.type='temperate';he.name='Nouvelle Aube';const home=genPlanet(he,true);he.col=home.id;G.planets.push(home);
+  G={v:3,sysMeta:SYS,t:0,speed:1,x:0,spent:0,systems,planets:[],cur:0,rs:{},rq:null,sq:[],ships:{},missions:[],raids:[],nextRaid:1200,raidN:0,debris:{f:0,c:0},log:[],obj:0,piv:{},won:{},expDone:0,tab:'planet',sel:null,selPos:'0:'+HOMEP,mid:1};
+  const he=systems[0][HOMEP-1];he.R=5;he.type='temperate';he.name='Nouvelle Aube';const home=genPlanet(he,true);home.res={f:500,c:300,d:100};he.col=home.id;G.planets.push(home);
   systems.forEach((sy,s)=>addPirate(sy,s));
   log('Bienvenue, gouverneur. Nouvelle Aube attend vos ordres.','i');
 }
@@ -214,7 +214,7 @@ const SKEY='orbita-save-v1';
 function save(){try{localStorage.setItem(SKEY,JSON.stringify(G))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SKEY);if(s){const g=JSON.parse(s);if(g&&g.v===1){const mp={1:1,2:3,3:4,4:6,5:8,6:9,7:10,8:12,9:14};g.systems=genSystems(Math.floor(Math.random()*1e9));for(const p of g.planets){const np=mp[p.pos]||p.pos;p.sys=0;p.pos=np;p.temp=tempAt(0,np);const e=g.systems[0][np-1];e.col=p.id;e.name=p.name;e.type=p.type;e.R=p.R}for(const m of g.missions)if(typeof m.pos==='number')m.pos=m.pos===10?'base':m.pos===5?'home':'0:'+(mp[m.pos]||m.pos);g.selPos='0:'+g.planets[0].pos;delete g.sys;g.v=2}
     if(g&&g.v===2){SYS=SYS0.map(x=>({...x}));g.sysMeta=SYS;G=g;g.systems.forEach((sy,s)=>{if(s===0&&g.won&&g.won.mil)return;addPirate(sy,s,s===0&&g.base?{...g.base}:null)});const b0=g.systems[0].find(e=>e.pir);for(const m of g.missions)if(m.pos==='base'){if(b0)m.pos=b0.key;else m.pos='home'}delete g.base;delete g.selS;g.v=3}
-    if(g&&g.v===3){G=g;SYS=G.sysMeta;for(const p of G.planets){if(p.bq){const t=p.tiles[p.bq.i];if(t)t.w={k:p.bq.t,to:p.bq.to,left:p.bq.left,total:p.bq.total}}delete p.bq}return true}}}catch(e){}return false}
+    if(g&&g.v===3){G=g;SYS=G.sysMeta;for(const p of G.planets){if(p.bq){const t=p.tiles[p.bq.i];if(t)t.w={k:p.bq.t,to:p.bq.to,left:p.bq.left,total:p.bq.total}}delete p.bq}if(G.res){G.planets[0].res={...G.res};delete G.res}for(const p of G.planets)resOf(p);return true}}}catch(e){}return false}
 
 const P=()=>G.planets[G.cur];
 const cap0=()=>G.planets[0];
@@ -228,8 +228,9 @@ const sumAll=t=>G.planets.reduce((s,p)=>s+sumL(p,t),0);
 const maxB=t=>Math.max(0,...G.planets.map(p=>lvl(p,t)));
 const rl=k=>G.rs[k]||0;
 const costOf=(d,l)=>d.cost.map(v=>Math.floor(v*d.k**(l-1)));
-const afford=c=>RK.every((k,i)=>G.res[k]>=(c[i]||0));
-function pay(c){if(!afford(c))return false;RK.forEach((k,i)=>{G.res[k]-=c[i]||0;G.spent+=c[i]||0});return true}
+const resOf=p=>p.res||(p.res={f:0,c:0,d:0});
+const afford=(c,p=P())=>RK.every((k,i)=>resOf(p)[k]>=(c[i]||0));
+function pay(c,p=P()){if(!afford(c,p))return false;const r=resOf(p);RK.forEach((k,i)=>{r[k]-=c[i]||0;G.spent+=c[i]||0});return true}
 function log(t,c){G.log.unshift({t:G?G.t:0,m:t,c:c||''});if(G.log.length>120)G.log.pop();dirty=true}
 const capC=()=>({s:G.planets[0].sys||0,p:G.planets[0].pos});
 const coordOf=k=>k==='home'?capC():(()=>{const[s,p]=String(k).split(':').map(Number);return{s,p}})();
@@ -254,8 +255,10 @@ function prodOf(p){
   return{f:F*ratio*boost/10+3*base,c:C*ratio*boost/10+1.5*base,d:D*dm*ratio*boost/10-burn,eProd:eP,eCons:eC,ratio};
 }
 const totProd=()=>G.planets.reduce((a,p)=>{const r=prodOf(p);a.f+=r.f;a.c+=r.c;a.d+=r.d;return a},{f:0,c:0,d:0});
-const capRes=()=>G.planets.reduce((s,p)=>s+20000+p.tiles.reduce((a,x)=>a+(x.b&&x.b.t==='silo'?20000*(1.8**x.b.l-1):0),0),0);
-const protRes=()=>G.planets.reduce((s,p)=>s+3000*(1+sumL(p,'silo')),0);
+const capOf=p=>20000+p.tiles.reduce((a,x)=>a+(x.b&&x.b.t==='silo'?20000*(1.8**x.b.l-1):0),0);
+const protOf=p=>3000*(1+sumL(p,'silo'));
+// Chaque planète produit dans son propre stock, plafonné par ses propres silos
+function grow(dt){for(const p of G.planets){const pr=prodOf(p),cap=capOf(p),r=resOf(p);for(const k of RK){const v=pr[k];if(v>=0){if(r[k]<cap)r[k]=Math.min(cap,r[k]+v*dt)}else r[k]=Math.max(0,r[k]+v*dt)}}}
 const btime=(c,p)=>Math.max(2,(c[0]+c[1])/(40*(1+sumL(p,'factory'))));
 const rtime=c=>Math.max(3,(c[0]+c[1])/(30*(1+sumAll('lab'))));
 const stime=c=>Math.max(.4,(c[0]+c[1])/(80*(1+sumAll('yard'))));
@@ -308,7 +311,7 @@ function resolveRaid(r){
   for(const g of D){const lost=g.n0-g.n;if(!lost)continue;if(g.k==='sat'){p.sats=g.n;continue}if(g.k==='dome'){const t=p.tiles.find(x=>x.b&&x.b.t==='dome');if(t){t.b.l=Math.max(0,t.b.l-1);if(!t.b.l)t.b=null}}else{let k=Math.round(lost*.3);for(const t of p.tiles){if(k<=0)break;if(t.b&&t.b.t===g.k){const d=Math.min(k,t.b.l);t.b.l-=d;k-=d;if(!t.b.l)t.b=null}}}}
   addDebris(A);addDebris(F);
   let loot='';
-  if(res.win==='A'){let room=cargoOf(Object.fromEntries(A.map(g=>[g.k,g.n])));const pr=protRes()/3;const got={};for(const k of RK){const v=Math.min(room,Math.max(0,G.res[k]-pr)*.5);got[k]=v;G.res[k]-=v;room-=v}loot='<p>Les pirates repartent avec '+RK.map(k=>fmt(got[k])+' '+RN[k]).join(', ')+'.</p>'}
+  if(res.win==='A'){let room=cargoOf(Object.fromEntries(A.map(g=>[g.k,g.n])));const pr=protOf(p)/3,rs=resOf(p);const got={};for(const k of RK){const v=Math.min(room,Math.max(0,rs[k]-pr)*.5);got[k]=v;rs[k]-=v;room-=v}loot='<p>Les pirates repartent avec '+RK.map(k=>fmt(got[k])+' '+RN[k]).join(', ')+'.</p>'}
   const verdict=res.win==='D'?'Raid repoussé':res.win==='A'?'Défaite':'Combat indécis';
   log(verdict+' sur '+p.name+'.',res.win==='D'?'g':'w');
   if(p===P()){flash(14);rebuildAll()}
@@ -322,10 +325,10 @@ const fleetVal=sh=>Object.entries(sh).reduce((s,[k,n])=>s+n*S[k].cost.reduce((a,
 function send(type,pos,sh){
   sh=Object.fromEntries(Object.entries(sh).filter(([k,n])=>n>0&&(G.ships[k]||0)>=n));
   if(!Object.keys(sh).length)return toast('Choisissez au moins un vaisseau.');
-  const d=distTo(pos),fu=fuel(sh,d);if(G.res.d<fu)return toast('Pas assez de deutérium pour le carburant.');
+  const d=distTo(pos),fu=fuel(sh,d);const cr=resOf(cap0());if(cr.d<fu)return toast('Pas assez de deutérium sur '+cap0().name+' pour le carburant.');
   if(type==='col'&&!sh.colony)return toast('Il faut un vaisseau colonial.');
   if(type==='rec'&&!sh.recycler)return toast('Il faut des recycleurs.');
-  G.res.d-=fu;for(const[k,n]of Object.entries(sh))G.ships[k]-=n;
+  cr.d-=fu;for(const[k,n]of Object.entries(sh))G.ships[k]-=n;
   const T=travel(sh,d);G.missions.push({id:G.mid++,type,pos,ships:sh,ph:'go',at:G.t+T,T,cargo:{f:0,c:0,d:0}});
   for(const k in disp)disp[k]=0;
   log({col:'Vaisseau colonial',exp:'Expédition',atk:'Flotte d’assaut',rec:'Recycleurs'}[type]+' en route ('+fmtT(T)+').','i');renderPanel();
@@ -363,9 +366,9 @@ function showEvent(m){
 }
 const shipList=sh=>Object.entries(sh).filter(([,n])=>n>0).map(([k,n])=>n+' × '+S[k].n).join(', ')||'aucun vaisseau';
 function arrive(m){
-  if(m.ph==='back'){for(const[k,n]of Object.entries(m.ships))G.ships[k]=(G.ships[k]||0)+n;for(const k of RK)G.res[k]+=m.cargo[k];const c=RK.reduce((s,k)=>s+m.cargo[k],0);log('Flotte de retour'+(c>0?' avec '+RK.map(k=>fmt(m.cargo[k])+' '+RN[k]).join(', '):'')+'.','g');G.missions=G.missions.filter(x=>x!==m);return}
+  if(m.ph==='back'){for(const[k,n]of Object.entries(m.ships))G.ships[k]=(G.ships[k]||0)+n;{const cr=resOf(cap0());for(const k of RK)cr[k]+=m.cargo[k]}const c=RK.reduce((s,k)=>s+m.cargo[k],0);log('Flotte de retour sur '+cap0().name+(c>0?' avec '+RK.map(k=>fmt(m.cargo[k])+' '+RN[k]).join(', '):'')+'.','g');G.missions=G.missions.filter(x=>x!==m);return}
   m.ph='back';m.at=G.t+m.T;
-  if(m.type==='col'){const e=sysE(m.pos);if(e&&!e.col&&!e.pir&&G.planets.length<maxPlanets()&&rl('astro')>=astroReq(e)){const p=genPlanet(e,false);G.planets.push(p);e.col=p.id;m.ships.colony--;G.res.f+=500;G.res.c+=300;log('Colonie fondée sur '+p.name+' !','g');modal('Nouvelle colonie','<p>'+p.name+' ('+TY[p.type].n.toLowerCase()+', '+p.temp+' °C, '+p.tiles.length+' cases) rejoint votre empire. Ouvrez-la depuis les pastilles en haut de la vue.</p>')}else log('Colonisation impossible : emplacement pris ou limite de colonies atteinte.','w')}
+  if(m.type==='col'){const e=sysE(m.pos);if(e&&!e.col&&!e.pir&&G.planets.length<maxPlanets()&&rl('astro')>=astroReq(e)){const p=genPlanet(e,false);G.planets.push(p);e.col=p.id;m.ships.colony--;p.res={f:500,c:300,d:0};log('Colonie fondée sur '+p.name+' !','g');modal('Nouvelle colonie','<p>'+p.name+' ('+TY[p.type].n.toLowerCase()+', '+p.temp+' °C, '+p.tiles.length+' cases) rejoint votre empire. Ouvrez-la depuis les pastilles en haut de la vue.</p>')}else log('Colonisation impossible : emplacement pris ou limite de colonies atteinte.','w')}
   else if(m.type==='exp'){m.ph='wait';m.V=fleetVal(m.ships);m.ev=Math.floor(Math.random()*EV.length);if(OFF)OFF.ev.push(m);else showEvent(m)}
   else if(m.type==='rec'){let room=cargoOf(m.ships);for(const k of['f','c']){const v=Math.min(room,G.debris[k]);G.debris[k]-=v;m.cargo[k]+=v;room-=v}log('Débris collectés.','g')}
   else if(m.type==='atk'){
@@ -397,7 +400,7 @@ const OBJ=[
 {t:'Choisissez votre victoire : Porte stellaire, destruction de tous les repaires pirates, ou 2 500 ressources par seconde.',ok:()=>G.won.sci||G.won.mil||G.won.eco,rw:[0,0,0]}
 ];
 function checkObj(){
-  while(G.obj<OBJ.length&&OBJ[G.obj].ok()){const o=OBJ[G.obj];RK.forEach((k,i)=>G.res[k]+=o.rw[i]);if(o.rw[0])log('Objectif atteint. Récompense : '+o.rw.map((v,i)=>v?fmt(v)+' '+RN[RK[i]]:'').filter(Boolean).join(', ')+'.','g');G.obj++;dirty=true}
+  while(G.obj<OBJ.length&&OBJ[G.obj].ok()){const o=OBJ[G.obj];{const cr=resOf(cap0());RK.forEach((k,i)=>cr[k]+=o.rw[i])}if(o.rw[0])log('Objectif atteint. Récompense : '+o.rw.map((v,i)=>v?fmt(v)+' '+RN[RK[i]]:'').filter(Boolean).join(', ')+'.','g');G.obj++;dirty=true}
   const tp=totProd();if(!G.won.eco&&tp.f+tp.c+tp.d>=2500){G.won.eco=1;modal('Victoire économique','<p>Votre empire produit plus de 2 500 ressources par seconde. Les marchés de la galaxie suivent votre cours.</p>')}
 }
 
@@ -405,8 +408,7 @@ function checkObj(){
 let dirty=true,acc=0;
 function tick(dt){
   G.t+=dt;
-  const tp=totProd(),cap=capRes();
-  for(const k of RK){const r=tp[k];if(r>=0){if(G.res[k]<cap)G.res[k]=Math.min(cap,G.res[k]+r*dt)}else G.res[k]=Math.max(0,G.res[k]+r*dt)}
+  grow(dt);
   for(const p of G.planets)p.tiles.forEach((x,i)=>{if(!x.w)return;x.w.left-=dt;if(x.w.left<=0){x.b={t:x.w.k,l:x.w.to};log(B[x.w.k].n+' niveau '+x.w.to+' terminé sur '+p.name+'.','g');x.w=null;if(p===P())refreshTile(i);dirty=true}});
   if(G.rq){G.rq.left-=dt;if(G.rq.left<=0){G.rs[G.rq.k]=G.rq.to;log(R[G.rq.k].n+' niveau '+G.rq.to+' acquise.','g');if(G.rq.k==='gate'){G.won.sci=1;modal('La Porte stellaire s’ouvre','<p>Un anneau de lumière relie votre système à une galaxie lointaine. <b>Victoire scientifique.</b></p>')}G.rq=null;dirty=true}}
   const q=G.sq[0];if(q){q.p+=dt;while(q.n>0&&q.p>=q.per){q.p-=q.per;q.n--;if(q.k==='sat'){const pp=G.planets.find(x=>x.id===q.pid);if(pp)pp.sats=(pp.sats||0)+1}else G.ships[q.k]=(G.ships[q.k]||0)+1;dirty=true}if(q.n<=0){G.sq.shift();log('Chantier : '+qn(q.k)+' terminés.','g')}}
@@ -423,7 +425,7 @@ let OFF=null;
 const offT=s=>{s=Math.floor(s);const j=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);return(j?j+' j ':'')+(j||h?h+' h ':'')+(j?'':m+' min'+(h?'':' '+(s%60)+' s'))};
 function offline(sec){
   if(!(sec>=1))return null;
-  const r0={...G.res},sh0={...G.ships},sat0=G.planets.reduce((a,p)=>a+(p.sats||0),0),o={sec,b:[],r:[],m:0,ev:[]};
+  const r0=Object.fromEntries(G.planets.map(p=>[p.id,{...resOf(p)}])),sh0={...G.ships},sat0=G.planets.reduce((a,p)=>a+(p.sats||0),0),o={sec,b:[],r:[],m:0,ev:[]};
   G.nextRaid+=sec;for(const r of G.raids)r.at+=sec;
   const isAtk=m=>m.type==='atk'&&m.ph==='go';
   for(const m of G.missions)if(isAtk(m))m.at+=sec;
@@ -437,8 +439,7 @@ function offline(sec){
       const q=G.sq[0];if(q)d=Math.min(d,Math.max(q.k==='sat'?q.per-q.p:q.n*q.per-q.p,1e-3));
       for(const m of G.missions)if(m.ph!=='wait'&&!isAtk(m))d=Math.min(d,Math.max(m.at-G.t,1e-3));
       G.t+=d;left-=d;
-      const tp=totProd(),cap=capRes();
-      for(const k of RK){const r=tp[k];if(r>=0){if(G.res[k]<cap)G.res[k]=Math.min(cap,G.res[k]+r*d)}else G.res[k]=Math.max(0,G.res[k]+r*d)}
+      grow(d);
       for(const p of G.planets)for(const x of p.tiles){if(!x.w)continue;x.w.left-=d;if(x.w.left<=1e-9){x.b={t:x.w.k,l:x.w.to};log(B[x.w.k].n+' niveau '+x.w.to+' terminé sur '+p.name+'.','g');o.b.push(B[x.w.k].n+' niv. '+x.w.to+' ('+p.name+')');x.w=null}}
       if(G.rq){G.rq.left-=d;if(G.rq.left<=1e-9){G.rs[G.rq.k]=G.rq.to;log(R[G.rq.k].n+' niveau '+G.rq.to+' acquise.','g');o.r.push(R[G.rq.k].n+' niv. '+G.rq.to);if(G.rq.k==='gate'){G.won.sci=1;modal('La Porte stellaire s’ouvre','<p>Un anneau de lumière relie votre système à une galaxie lointaine. <b>Victoire scientifique.</b></p>')}G.rq=null}}
       const s0=G.sq[0];if(s0){s0.p+=d+1e-9;while(s0.n>0&&s0.p>=s0.per){s0.p-=s0.per;s0.n--;if(s0.k==='sat'){const pp=G.planets.find(x=>x.id===s0.pid);if(pp)pp.sats=(pp.sats||0)+1}else G.ships[s0.k]=(G.ships[s0.k]||0)+1}if(s0.n<=0){G.sq.shift();log('Chantier : '+qn(s0.k)+' terminés.','g')}}
@@ -446,7 +447,7 @@ function offline(sec){
     }
   }finally{OFF=null}
   checkObj();dirty=true;
-  o.res=RK.map(k=>G.res[k]-r0[k]);
+  o.res=G.planets.map(p=>{const a=r0[p.id]||{f:0,c:0,d:0};return[p.name,RK.map(k=>resOf(p)[k]-a[k])]});
   o.sh=Object.keys(S).filter(k=>(G.ships[k]||0)>(sh0[k]||0)).map(k=>((G.ships[k]||0)-(sh0[k]||0))+' × '+S[k].n);
   const ns=G.planets.reduce((a,p)=>a+(p.sats||0),0)-sat0;if(ns>0)o.sh.push(ns+' × '+SAT.n);
   log('Retour après '+offT(sec)+' d’absence : production et chantiers rattrapés.','i');
@@ -456,12 +457,12 @@ function offlineReport(o){
   if(!o||o.sec<60)return;
   const li=a=>'<ul>'+a.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
   let h='<p>Vous avez été absent <b>'+offT(o.sec)+'</b>. Le temps a été rattrapé en vitesse x1.</p>';
-  h+='<p><b>Ressources :</b> '+RK.map((k,i)=>fmtR(o.res[i])+' '+RN[k]).join(', ')+'</p>';
+  h+='<p><b>Ressources :</b></p>'+li(o.res.map(([n,v])=>n+' : '+RK.map((k,i)=>fmtR(v[i])+' '+RN[k]).join(', ')));
   if(o.b.length)h+='<p><b>Bâtiments terminés :</b></p>'+li(o.b);
   if(o.r.length)h+='<p><b>Recherches terminées :</b></p>'+li(o.r);
   if(o.sh.length)h+='<p><b>Chantier spatial :</b> '+o.sh.join(', ')+'</p>';
   if(o.m)h+='<p><b>Flottes :</b> '+o.m+' étape'+(o.m>1?'s':'')+' de mission accomplie'+(o.m>1?'s':'')+'.</p>';
-  h+='<p class="mut">Le stockage plafonne la récolte. Les raids pirates et vos assauts ont été suspendus pendant l’absence : leurs comptes à rebours reprennent là où ils s’étaient arrêtés.</p>';
+  h+='<p class="mut">Le stockage de chaque planète plafonne sa récolte. Les raids pirates et vos assauts ont été suspendus pendant l’absence : leurs comptes à rebours reprennent là où ils s’étaient arrêtés.</p>';
   modal('Pendant votre absence',h);
 }
 
@@ -476,8 +477,8 @@ const costH=(c,x)=>'<div class="cost">'+RK.map((k,i)=>c[i]?`<span class="${k}" d
 const reqH=m=>m.length?'<div class="req">Requiert : '+m.join(', ')+'</div>':'';
 
 function renderTop(){
-  const tp=totProd(),cap=capRes(),p=P(),pr=prodOf(p);
-  $('#res').innerHTML=RK.map(k=>`<div class="rc ${k}"><span class="lab">${RN[k][0].toUpperCase()+RN[k].slice(1)}</span><b>${fmt(G.res[k])}</b><small>${fmtR(tp[k])}/s</small><i style="width:${Math.min(100,G.res[k]/cap*100)}%"></i></div>`).join('')+
+  const p=P(),pr=prodOf(p),rs=resOf(p),cap=capOf(p);
+  $('#res').innerHTML=RK.map(k=>`<div class="rc ${k}"><span class="lab">${RN[k][0].toUpperCase()+RN[k].slice(1)}</span><b title="Stock de ${p.name} : ${fmt(rs[k])} / ${fmt(cap)}">${fmt(rs[k])}</b><small>${fmtR(pr[k])}/s · max ${fmt(cap)}</small><i style="width:${Math.min(100,rs[k]/cap*100)}%"></i></div>`).join('')+
   `<div class="rc e"><span class="lab">Énergie</span><b style="color:${pr.eProd>=pr.eCons?'var(--ink)':'var(--bad)'}">${fmtR(pr.eProd-pr.eCons)}</b><small>${Math.round(pr.ratio*100)} % des mines</small></div><div class="rc x"><span class="lab">Exotique</span><b>${G.x}</b><small>expéditions</small></div>`;
   const t=Math.floor(G.t);$('#clk').textContent='T+ '+fmtT(t);
   const al=$('#alerts');const raids=G.raids.map(r=>`<div class="alert">Raid pirate vers ${G.planets.find(p=>p.id===r.pid)?.name||'?'} : ${fmtT(r.at-G.t)}</div>`).join('');
@@ -532,7 +533,7 @@ function pPlanet(){
   return h;
 }
 function pResearch(){
-  let h=objCard();
+  let h=objCard()+`<p class="mut">Coûts prélevés sur ${P().name}.</p>`;
   if(G.rq){const c=G.rq;h+=`<div class="card"><div class="row"><b>${R[c.k].n} ${c.to}</b><span class="num" data-end="${G.t+c.left}"></span></div><div class="bar"><i data-rb="1"></i></div></div>`}
   h+='<h4>Recherches pivots (choix définitif)</h4>';
   for(const[k,pv]of Object.entries(PIV)){const open=maxB('lab')>=pv.lab;h+=`<div class="card"><b>${pv.n}</b> <span class="mut">${open?'':'labo '+pv.lab+' requis'}</span><div class="pv" style="margin-top:6px">${pv.o.map(o=>`<button data-piv="${k}:${o.k}" class="${G.piv[k]===o.k?'on':''}" ${!open||G.piv[k]?'disabled':''}><b>${o.n}</b><br><span class="mut">${o.d}</span></button>`).join('')}</div></div>`}
@@ -542,7 +543,7 @@ function pResearch(){
   return h;
 }
 function pYard(){
-  let h=objCard();
+  let h=objCard()+`<p class="mut">Coûts prélevés sur ${P().name}. Les vaisseaux rejoignent la flotte basée sur ${cap0().name}.</p>`;
   if(!maxB('yard'))h+='<p class="mut">Construisez d’abord un chantier spatial (usine d’assemblage niveau 2 requise).</p>';
   if(G.sq.length){h+='<h4>File du chantier</h4>'+G.sq.map((q,j)=>`<div class="card"><div class="row"><b>${q.n} × ${qn(q.k)}${q.pid?' ('+(G.planets.find(x=>x.id===q.pid)?.name||'')+')':''}</b>${j===0?`<span class="mut">${fmtT(q.per-q.p)} / unité</span>`:''}</div></div>`).join('')}
   {const p=P(),n=yq.sat||1,c=SAT.cost.map(v=>v*n),m=missing({yard:1});
@@ -589,14 +590,14 @@ function pGalaxy(){
     else{const pick=Object.fromEntries(sh.map(([k])=>[k,Math.min(disp[k]||0,G.ships[k])]));const d=distTo(pos);
       h+='<h4>Composer la flotte</h4>'+sh.map(([k,n])=>`<div class="row" style="margin-bottom:4px"><span>${S[k].n} <span class="mut">(${n})</span></span><div class="qty"><input type="number" min="0" max="${n}" value="${pick[k]}" data-dp="${k}" aria-label="${S[k].n}"><button data-dmax="${k}:${n}">max</button></div></div>`).join('');
       const any=Object.values(pick).some(v=>v>0);
-      h+=`<div class="stats" style="margin:6px 0"><span>Trajet ${any?fmtT(travel(pick,d)):'-'}</span><span>Carburant ${fmt(any?fuel(pick,d):0)} deut.</span><span>Soute ${fmt(cargoOf(pick))}</span></div><button class="pri" data-send="${type}">${{col:'Coloniser',exp:'Lancer l’expédition',atk:'Attaquer le repaire'}[type]}</button>`}}
+      h+=`<div class="stats" style="margin:6px 0"><span>Trajet ${any?fmtT(travel(pick,d)):'-'}</span><span>Carburant ${fmt(any?fuel(pick,d):0)} deut. (prélevé sur ${cap0().name})</span><span>Soute ${fmt(cargoOf(pick))}</span></div><button class="pri" data-send="${type}">${{col:'Coloniser',exp:'Lancer l’expédition',atk:'Attaquer le repaire'}[type]}</button>`}}
   h+='</div>';return h;
 }
 function pLog(){return'<div class="log">'+G.log.map(l=>`<p class="${l.c}"><time>${fmtT(l.t)}</time>${l.m}</p>`).join('')+'</div>'}
 
 function updLive(){
   document.querySelectorAll('[data-end]').forEach(e=>e.textContent=fmtT(+e.dataset.end-G.t));
-  document.querySelectorAll('[data-need]').forEach(e=>{const[k,v]=e.dataset.need.split(':');e.classList.toggle('bad',(k==='x'?G.x:G.res[k])<+v)});
+  document.querySelectorAll('[data-need]').forEach(e=>{const[k,v]=e.dataset.need.split(':');e.classList.toggle('bad',(k==='x'?G.x:resOf(P())[k])<+v)});
   document.querySelectorAll('button[data-cost]').forEach(b=>{if(b.dataset.lock)return;const c=b.dataset.cost.split(',').map(Number);b.disabled=!afford(c)||(b.dataset.x&&G.x<+b.dataset.x)});
   const p=P();document.querySelectorAll('[data-pw]').forEach(e=>{const w=p.tiles[+e.dataset.pw]?.w;if(w)e.style.width=(100*(1-w.left/w.total))+'%'});
   if(G.rq){const e=document.querySelector('[data-rb]');if(e)e.style.width=(100*(1-G.rq.left/G.rq.total))+'%'}
@@ -623,7 +624,7 @@ document.addEventListener('click',e=>{
   if(D.rec){send('rec','home',{recycler:G.ships.recycler});return}
   if(D.ev){const m=G.missions.find(x=>x.id===+D.ev);if(m)showEvent(m);return}
   if(D.pos){G.selPos=D.pos;renderPanel();return}
-  if(b.id==='cgo'){const loss=G.piv.ind==='refine'?.2:.4;const n=Math.min(conv.n,G.res[conv.from]);if(conv.from===conv.to||n<=0)return;G.res[conv.from]-=n;G.res[conv.to]+=n*(1-loss);toast('Converti : '+fmt(n)+' '+RN[conv.from]+' → '+fmt(n*(1-loss))+' '+RN[conv.to]+'.');return}
+  if(b.id==='cgo'){const loss=G.piv.ind==='refine'?.2:.4;const rs=resOf(P());const n=Math.min(conv.n,rs[conv.from]);if(conv.from===conv.to||n<=0)return;rs[conv.from]-=n;rs[conv.to]+=n*(1-loss);toast('Converti : '+fmt(n)+' '+RN[conv.from]+' → '+fmt(n*(1-loss))+' '+RN[conv.to]+'.');return}
   if(b.id==='menuB'){modal('Menu','<p><b>Comment jouer.</b> Touchez une case du diorama pour bâtir. Équilibrez énergie et mines, montez le laboratoire, ouvrez le chantier, défendez-vous contre les raids, puis colonisez et explorez depuis l’onglet Galaxie. Trois victoires possibles : Porte stellaire, destruction du repaire pirate, ou 2 500 ressources par seconde.</p><p class="mut">Faites glisser pour tourner la vue, molette ou boutons pour zoomer. La partie est sauvegardée dans ce navigateur.</p>',[{l:'Nouvelle partie',f:()=>modal('Recommencer ?','<p>La partie en cours sera effacée.</p>',[{l:'Annuler'},{l:'Recommencer',p:1,f:()=>{newGame();buildWorld();renderPanel();save()}}])},{l:'Reprendre',p:1}]);return}
 });
 document.addEventListener('input',e=>{const D=e.target.dataset;
