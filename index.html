@@ -293,22 +293,23 @@ function addDebris(gs){for(const g of gs)if(!g.def&&S[g.k]){const lost=g.n0-g.n;
 const cargoOf=sh=>Object.entries(sh).reduce((s,[k,n])=>s+n*S[k].cap,0);
 
 /* ---------- Raids ---------- */
+const pirTech=()=>{const j=k=>Math.max(0,rl(k)+Math.floor(Math.random()*3)-1);return{w:j('weapons'),s:j('shield'),a:j('armor')}};
 function spawnRaid(){
   const bs=pirBases();if(!bs.length)return;const src=bs[Math.floor(Math.random()*bs.length)];
-  const V=5000+G.spent*.12*(1+G.raidN*.08);const fl={};let rem=V;
+  const V=5000+G.spent*.12*(1+Math.min(G.raidN,25)*.08);const fl={};let rem=V;
   if(V>150000){fl.battleship=Math.floor(V*.25/60000);rem-=fl.battleship*60000}
   if(V>40000){fl.cruiser=Math.floor(rem*.45/29000);rem-=fl.cruiser*29000}
   fl.fighter=Math.max(1,Math.floor(rem/4000));
   const p=Math.random()<.55?G.planets[0]:G.planets[Math.floor(Math.random()*G.planets.length)];
   const warn=90+30*rl('spy');
-  G.raids.push({id:G.mid++,at:G.t+warn,w:warn,pid:p.id,fl,tl:Math.floor(G.t/600),src:src.pir.n});
+  G.raids.push({id:G.mid++,at:G.t+warn,w:warn,pid:p.id,fl,tl:pirTech(),src:src.pir.n});
   G.raidN++;G.nextRaid=G.t+1500+Math.random()*600;
   log('Alerte : une flotte de '+src.pir.n+' fait route vers '+p.name+'. Arrivée dans '+fmtT(warn)+'.','w');
 }
 function resolveRaid(r){
   const p=G.planets.find(x=>x.id===r.pid);if(!p)return;
   const pt=ptech();
-  const A=fleetGroups(r.fl,{w:r.tl,s:r.tl,a:r.tl});const F=fleetGroups(shipsOf(p),pt);const D=defGroups(p,pt);
+  if(typeof r.tl!=='object')r.tl=pirTech();const A=fleetGroups(r.fl,r.tl);const F=fleetGroups(shipsOf(p),pt);const D=defGroups(p,pt);
   const res=battle(A,[...F,...D]);
   for(const g of F)shipsOf(p)[g.k]=g.n;
   for(const g of D){const lost=g.n0-g.n;if(!lost)continue;if(g.k==='sat'){p.sats=g.n;continue}if(g.k==='dome'){const t=p.tiles.find(x=>x.b&&x.b.t==='dome');if(t){t.b.l=Math.max(0,t.b.l-1);if(!t.b.l)t.b=null}}else{let k=Math.round(lost*.3);for(const t of p.tiles){if(k<=0)break;if(t.b&&t.b.t===g.k){const d=Math.min(k,t.b.l);t.b.l-=d;k-=d;if(!t.b.l)t.b=null}}}}
@@ -565,7 +566,7 @@ function pYard(){
 }
 function pFleet(){
   let h='';
-  if(G.raids.length)h+='<h4>Menaces</h4>'+G.raids.map(r=>`<div class="card" style="border-color:var(--bad)"><div class="row"><b>Raid vers ${G.planets.find(p=>p.id===r.pid)?.name}</b><span class="num" data-end="${r.at}"></span></div><div class="mut">${rl('spy')>=2?shipList(r.fl):'Composition inconnue (espionnage 2 requis)'}</div></div>`).join('');
+  if(G.raids.length)h+='<h4>Menaces</h4>'+G.raids.map(r=>`<div class="card" style="border-color:var(--bad)"><div class="row"><b>Raid vers ${G.planets.find(p=>p.id===r.pid)?.name}</b><span class="num" data-end="${r.at}"></span></div><div class="mut">${rl('spy')>=2?shipList(r.fl)+(typeof r.tl==='object'?` · tech armes ${r.tl.w}, boucliers ${r.tl.s}, coque ${r.tl.a}`:''):'Composition inconnue (espionnage 2 requis)'}</div></div>`).join('');
   else h+=`<div class="card"><div class="row"><b>Prochain raid pirate</b><span class="num" data-end="${pirBases().length?G.nextRaid:G.t}"></span></div><div class="mut">${!pirBases().length?'Tous les repaires sont détruits : plus de raids.':'Estimation des éclaireurs. La force des raids suit la croissance de votre empire.'}</div></div>`;
   const hg=shipsOf(P());h+='<h4>Flotte à quai sur '+P().name+'</h4><div class="card">'+(Object.values(hg).some(n=>n>0)?Object.entries(hg).filter(([,n])=>n>0).map(([k,n])=>`<div class="row"><span>${S[k].n}</span><b>${n}</b></div>`).join(''):'<span class="mut">Aucun vaisseau.</span>')+'</div>';
   h+='<h4>Missions en cours</h4>'+(G.missions.length?G.missions.map(m=>`<div class="card"><div class="row"><b>${{col:'Colonisation',exp:'Expédition',atk:'Assaut',rec:'Recyclage',sta:'Stationnement'}[m.type]} · ${plById(m.from)?.name||'?'} → ${fmtPos(m.pos)}</b>${m.ph==='wait'?'<button data-ev="'+m.id+'">Décider</button>':`<span class="num" data-end="${m.at}"></span>`}</div><div class="mut">${m.ph==='go'?'Aller':m.ph==='wait'?'En attente de vos ordres':'Retour'} · ${shipList(m.ships)}</div></div>`).join(''):'<p class="mut">Aucune.</p>');
