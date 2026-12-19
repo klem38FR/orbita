@@ -198,14 +198,14 @@ function genPlanet(e,home){
   const dm={lava:[4,2,1],desert:[3,3,1],temperate:[3,3,2],ocean:[2,3,3],ice:[2,2,4]}[e.type];
   pick(dm[0],'f');pick(dm[1],'c');pick(dm[2],'d');pick(Math.round(tiles.length*.1),'x');
   tiles.forEach(t=>{if(t.terr==='x')t.h=+(t.h+.45).toFixed(2)});
-  return{id:'p'+e.s+'-'+e.pos,sys:e.s,pos:e.pos,name:e.name,type:e.type,temp:tempAt(e.s,e.pos),R,tiles,res:{f:0,c:0,d:0},ships:{}};
+  return{id:'p'+e.s+'-'+e.pos,sys:e.s,pos:e.pos,name:e.name,type:e.type,temp:tempAt(e.s,e.pos),R,tiles,res:{f:0,c:0,d:0},ships:{},sq:[]};
 }
 
 /* ---------- État ---------- */
 let G;
 function newGame(){
   SYS=SYS0.map(x=>({...x}));const seed=Math.floor(Math.random()*1e9);const systems=genSystems(seed);
-  G={v:3,sysMeta:SYS,t:0,speed:1,x:0,spent:0,systems,planets:[],cur:0,rs:{},rq:null,sq:[],missions:[],raids:[],nextRaid:1200,raidN:0,debris:{f:0,c:0},log:[],obj:0,piv:{},won:{},expDone:0,tab:'planet',sel:null,selPos:'0:'+HOMEP,mid:1};
+  G={v:3,sysMeta:SYS,t:0,speed:1,x:0,spent:0,systems,planets:[],cur:0,rs:{},rq:null,missions:[],raids:[],nextRaid:1200,raidN:0,debris:{f:0,c:0},log:[],obj:0,piv:{},won:{},expDone:0,tab:'planet',sel:null,selPos:'0:'+HOMEP,mid:1};
   const he=systems[0][HOMEP-1];he.R=5;he.type='temperate';he.name='Nouvelle Aube';const home=genPlanet(he,true);home.res={f:500,c:300,d:100};he.col=home.id;G.planets.push(home);
   systems.forEach((sy,s)=>addPirate(sy,s));
   log('Bienvenue, gouverneur. Nouvelle Aube attend vos ordres.','i');
@@ -214,7 +214,7 @@ const SKEY='orbita-save-v1';
 function save(){try{localStorage.setItem(SKEY,JSON.stringify(G))}catch(e){}}
 function load(){try{const s=localStorage.getItem(SKEY);if(s){const g=JSON.parse(s);if(g&&g.v===1){const mp={1:1,2:3,3:4,4:6,5:8,6:9,7:10,8:12,9:14};g.systems=genSystems(Math.floor(Math.random()*1e9));for(const p of g.planets){const np=mp[p.pos]||p.pos;p.sys=0;p.pos=np;p.temp=tempAt(0,np);const e=g.systems[0][np-1];e.col=p.id;e.name=p.name;e.type=p.type;e.R=p.R}for(const m of g.missions)if(typeof m.pos==='number')m.pos=m.pos===10?'base':m.pos===5?'home':'0:'+(mp[m.pos]||m.pos);g.selPos='0:'+g.planets[0].pos;delete g.sys;g.v=2}
     if(g&&g.v===2){SYS=SYS0.map(x=>({...x}));g.sysMeta=SYS;G=g;g.systems.forEach((sy,s)=>{if(s===0&&g.won&&g.won.mil)return;addPirate(sy,s,s===0&&g.base?{...g.base}:null)});const b0=g.systems[0].find(e=>e.pir);for(const m of g.missions)if(m.pos==='base'){if(b0)m.pos=b0.key;else m.pos='home'}delete g.base;delete g.selS;g.v=3}
-    if(g&&g.v===3){G=g;SYS=G.sysMeta;for(const p of G.planets){if(p.bq){const t=p.tiles[p.bq.i];if(t)t.w={k:p.bq.t,to:p.bq.to,left:p.bq.left,total:p.bq.total}}delete p.bq}if(G.res){G.planets[0].res={...G.res};delete G.res}for(const p of G.planets){resOf(p);shipsOf(p)}const c0=G.planets[0];if(G.ships){for(const[k,n]of Object.entries(G.ships))c0.ships[k]=(c0.ships[k]||0)+n;delete G.ships}for(const m of G.missions)if(!m.from)m.from=c0.id;for(const q of G.sq)if(!q.pid)q.pid=c0.id;cargoSel.f=cargoSel.c=cargoSel.d=0;return true}}}catch(e){}return false}
+    if(g&&g.v===3){G=g;SYS=G.sysMeta;for(const p of G.planets){if(p.bq){const t=p.tiles[p.bq.i];if(t)t.w={k:p.bq.t,to:p.bq.to,left:p.bq.left,total:p.bq.total}}delete p.bq}if(G.res){G.planets[0].res={...G.res};delete G.res}for(const p of G.planets){resOf(p);shipsOf(p)}const c0=G.planets[0];if(G.ships){for(const[k,n]of Object.entries(G.ships))c0.ships[k]=(c0.ships[k]||0)+n;delete G.ships}for(const m of G.missions)if(!m.from)m.from=c0.id;for(const p of G.planets)sqOf(p);if(G.sq){for(const q of G.sq)sqOf(plById(q.pid)||c0).push(q);delete G.sq}cargoSel.f=cargoSel.c=cargoSel.d=0;return true}}}catch(e){}return false}
 
 const P=()=>G.planets[G.cur];
 const cap0=()=>G.planets[0];
@@ -230,6 +230,7 @@ const rl=k=>G.rs[k]||0;
 const costOf=(d,l)=>d.cost.map(v=>Math.floor(v*d.k**(l-1)));
 const resOf=p=>p.res||(p.res={f:0,c:0,d:0});
 const shipsOf=p=>p.ships||(p.ships={});
+const sqOf=p=>p.sq||(p.sq=[]);
 const plById=id=>G.planets.find(x=>x.id===id);
 const cargoSel={f:0,c:0,d:0};
 const afford=(c,p=P())=>RK.every((k,i)=>resOf(p)[k]>=(c[i]||0));
@@ -264,12 +265,12 @@ const protOf=p=>3000*(1+sumL(p,'silo'));
 function grow(dt){for(const p of G.planets){const pr=prodOf(p),cap=capOf(p),r=resOf(p);for(const k of RK){const v=pr[k];if(v>=0){if(r[k]<cap)r[k]=Math.min(cap,r[k]+v*dt)}else r[k]=Math.max(0,r[k]+v*dt)}}}
 const btime=(c,p)=>Math.max(2,(c[0]+c[1])/(40*(1+sumL(p,'factory'))));
 const rtime=c=>Math.max(3,(c[0]+c[1])/(30*(1+sumAll('lab'))));
-const stime=c=>Math.max(.4,(c[0]+c[1])/(80*(1+sumAll('yard'))));
+const stime=(c,p=P())=>Math.max(.4,(c[0]+c[1])/(80*(1+sumL(p,'yard'))));
 
 function missing(req,p){
   const o=[];if(!req)return o;
   if(req.lab&&maxB('lab')<req.lab)o.push('Laboratoire '+req.lab);
-  if(req.yard&&maxB('yard')<req.yard)o.push('Chantier spatial '+req.yard);
+  if(req.yard&&(p?lvl(p,'yard'):maxB('yard'))<req.yard)o.push('Chantier spatial '+req.yard);
   if(req.b)for(const[k,v]of Object.entries(req.b))if((p?lvl(p,k):maxB(k))<v)o.push(B[k].n+' '+v);
   if(req.r)for(const[k,v]of Object.entries(req.r))if(rl(k)<v)o.push(R[k].n+' '+v);
   return o;
@@ -422,12 +423,15 @@ function tick(dt){
   grow(dt);
   for(const p of G.planets)p.tiles.forEach((x,i)=>{if(!x.w)return;x.w.left-=dt;if(x.w.left<=0){x.b={t:x.w.k,l:x.w.to};log(B[x.w.k].n+' niveau '+x.w.to+' terminé sur '+p.name+'.','g');x.w=null;if(p===P())refreshTile(i);dirty=true}});
   if(G.rq){G.rq.left-=dt;if(G.rq.left<=0){G.rs[G.rq.k]=G.rq.to;log(R[G.rq.k].n+' niveau '+G.rq.to+' acquise.','g');if(G.rq.k==='gate'){G.won.sci=1;modal('La Porte stellaire s’ouvre','<p>Un anneau de lumière relie votre système à une galaxie lointaine. <b>Victoire scientifique.</b></p>')}G.rq=null;dirty=true}}
-  const q=G.sq[0];if(q){q.p+=dt;while(q.n>0&&q.p>=q.per){q.p-=q.per;q.n--;if(q.k==='sat'){const pp=G.planets.find(x=>x.id===q.pid);if(pp)pp.sats=(pp.sats||0)+1}else{const hg=shipsOf(plById(q.pid)||cap0());hg[q.k]=(hg[q.k]||0)+1}dirty=true}if(q.n<=0){G.sq.shift();log('Chantier : '+qn(q.k)+' terminés.','g')}}
+  for(const pl of G.planets)yardStep(pl,dt);
   for(const m of[...G.missions])if(m.ph!=='wait'&&G.t>=m.at){arrive(m);dirty=true}
   if(G.t>=G.nextRaid){if(pirBases().length)spawnRaid();else G.nextRaid=G.t+600}
   for(const r of[...G.raids])if(G.t>=r.at){G.raids=G.raids.filter(x=>x!==r);resolveRaid(r);dirty=true}
   acc+=dt;if(acc>1){acc=0;checkObj()}
 }
+
+// Chantier spatial d'une planète : la tête de sa file avance, les unités sont livrées sur place
+function yardStep(pl,dt){const sq=sqOf(pl),q=sq[0];if(!q)return;q.p+=dt;while(q.n>0&&q.p>=q.per){q.p-=q.per;q.n--;if(q.k==='sat')pl.sats=(pl.sats||0)+1;else{const hg=shipsOf(pl);hg[q.k]=(hg[q.k]||0)+1}dirty=true}if(q.n<=0){sq.shift();log('Chantier de '+pl.name+' : '+qn(q.k)+' terminés.','g')}}
 
 /* ---------- Progression hors ligne ---------- */
 // Rejoue `sec` secondes à vitesse x1 : production (plafonnée au stockage), bâtiments, recherche,
@@ -447,13 +451,13 @@ function offline(sec){
       let d=Math.min(left,60);
       for(const p of G.planets)for(const x of p.tiles)if(x.w)d=Math.min(d,Math.max(x.w.left,1e-3));
       if(G.rq)d=Math.min(d,Math.max(G.rq.left,1e-3));
-      const q=G.sq[0];if(q)d=Math.min(d,Math.max(q.k==='sat'?q.per-q.p:q.n*q.per-q.p,1e-3));
+      for(const pl of G.planets){const q=sqOf(pl)[0];if(q)d=Math.min(d,Math.max(q.k==='sat'?q.per-q.p:q.n*q.per-q.p,1e-3))}
       for(const m of G.missions)if(m.ph!=='wait'&&!isAtk(m))d=Math.min(d,Math.max(m.at-G.t,1e-3));
       G.t+=d;left-=d;
       grow(d);
       for(const p of G.planets)for(const x of p.tiles){if(!x.w)continue;x.w.left-=d;if(x.w.left<=1e-9){x.b={t:x.w.k,l:x.w.to};log(B[x.w.k].n+' niveau '+x.w.to+' terminé sur '+p.name+'.','g');o.b.push(B[x.w.k].n+' niv. '+x.w.to+' ('+p.name+')');x.w=null}}
       if(G.rq){G.rq.left-=d;if(G.rq.left<=1e-9){G.rs[G.rq.k]=G.rq.to;log(R[G.rq.k].n+' niveau '+G.rq.to+' acquise.','g');o.r.push(R[G.rq.k].n+' niv. '+G.rq.to);if(G.rq.k==='gate'){G.won.sci=1;modal('La Porte stellaire s’ouvre','<p>Un anneau de lumière relie votre système à une galaxie lointaine. <b>Victoire scientifique.</b></p>')}G.rq=null}}
-      const s0=G.sq[0];if(s0){s0.p+=d+1e-9;while(s0.n>0&&s0.p>=s0.per){s0.p-=s0.per;s0.n--;if(s0.k==='sat'){const pp=G.planets.find(x=>x.id===s0.pid);if(pp)pp.sats=(pp.sats||0)+1}else{const hg=shipsOf(plById(s0.pid)||cap0());hg[s0.k]=(hg[s0.k]||0)+1}}if(s0.n<=0){G.sq.shift();log('Chantier : '+qn(s0.k)+' terminés.','g')}}
+      for(const pl of G.planets)yardStep(pl,d+1e-9);
       for(const m of[...G.missions])if(m.ph!=='wait'&&!isAtk(m)&&G.t>=m.at){arrive(m);o.m++}
     }
   }finally{OFF=null}
@@ -555,12 +559,12 @@ function pResearch(){
 }
 function pYard(){
   let h=objCard()+`<p class="mut">Coûts prélevés sur ${P().name}. Les vaisseaux sont livrés sur ${P().name}.</p>`;
-  if(!maxB('yard'))h+='<p class="mut">Construisez d’abord un chantier spatial (usine d’assemblage niveau 2 requise).</p>';
-  if(G.sq.length){h+='<h4>File du chantier</h4>'+G.sq.map((q,j)=>`<div class="card"><div class="row"><b>${q.n} × ${qn(q.k)}${q.pid?' ('+(G.planets.find(x=>x.id===q.pid)?.name||'')+')':''}</b>${j===0?`<span class="mut">${fmtT(q.per-q.p)} / unité</span>`:''}</div></div>`).join('')}
-  {const p=P(),n=yq.sat||1,c=SAT.cost.map(v=>v*n),m=missing({yard:1});
-  h+=`<h4>Satellites solaires · ${p.name}</h4><div class="card"><img class="satimg" src="img/satellite.jpg" alt="Satellite solaire : corps blanc cerclé d’or, deux ailes de panneaux bleus"><div class="row"><b>${SAT.n}</b><span class="mut">en orbite : ${p.sats||0}</span></div><div class="mut">${SAT.d}</div><div class="stats"><span>${fmt(satE(p)*(1+.03*rl('energy')))} énergie chacun ici (${p.temp} °C)</span><span>Total ${fmt((p.sats||0)*satE(p)*(1+.03*rl('energy')))}</span></div>${costH(c)}<div class="row"><div class="qty"><button data-yq="sat:-1" aria-label="Moins">−</button><input type="number" min="1" value="${n}" data-yn="sat" aria-label="Quantité"><button data-yq="sat:1" aria-label="Plus">+</button></div><span class="mut">${fmtT(stime(SAT.cost))}/u</span><button class="pri" data-sat="1" data-cost="${c.join(',')}" ${m.length?'data-lock="1" disabled':''}>Construire</button></div>${reqH(m)}</div>`}
+  const pq=P();if(!lvl(pq,'yard'))h+='<p class="mut">Pas de chantier spatial sur '+pq.name+'. Construisez-en un ici (usine d’assemblage niveau 2 requise).</p>';
+  if(sqOf(pq).length){h+='<h4>File du chantier · '+pq.name+'</h4>'+sqOf(pq).map((q,j)=>`<div class="card"><div class="row"><b>${q.n} × ${qn(q.k)}</b>${j===0?`<span class="mut">${fmtT(q.per-q.p)} / unité</span>`:''}</div></div>`).join('')}
+  {const p=P(),n=yq.sat||1,c=SAT.cost.map(v=>v*n),m=missing({yard:1},p);
+  h+=`<h4>Satellites solaires · ${p.name}</h4><div class="card"><img class="satimg" src="img/satellite.jpg" alt="Satellite solaire : corps blanc cerclé d’or, deux ailes de panneaux bleus"><div class="row"><b>${SAT.n}</b><span class="mut">en orbite : ${p.sats||0}</span></div><div class="mut">${SAT.d}</div><div class="stats"><span>${fmt(satE(p)*(1+.03*rl('energy')))} énergie chacun ici (${p.temp} °C)</span><span>Total ${fmt((p.sats||0)*satE(p)*(1+.03*rl('energy')))}</span></div>${costH(c)}<div class="row"><div class="qty"><button data-yq="sat:-1" aria-label="Moins">−</button><input type="number" min="1" value="${n}" data-yn="sat" aria-label="Quantité"><button data-yq="sat:1" aria-label="Plus">+</button></div><span class="mut">${fmtT(stime(SAT.cost,p))}/u</span><button class="pri" data-sat="1" data-cost="${c.join(',')}" ${m.length?'data-lock="1" disabled':''}>Construire</button></div>${reqH(m)}</div>`}
   h+='<h4>Vaisseaux</h4>';
-  for(const[k,d]of Object.entries(S)){const m=missing(d.req);const n=yq[k]||1;const c=d.cost.map(v=>v*n);
+  for(const[k,d]of Object.entries(S)){const m=missing(d.req,pq);const n=yq[k]||1;const c=d.cost.map(v=>v*n);
     h+=`<div class="card"><div class="hd"><img class="ic" src="icons/${k}.png" alt="" loading="lazy"><div><div class="row"><b>${d.n}</b><span class="mut">à quai : ${shipsOf(P())[k]||0}</span></div><div class="mut">${d.d}</div></div></div><div class="stats"><span>Attaque ${d.a}</span><span>Bouclier ${d.s}</span><span>Coque ${fmt(d.h)}</span><span>Soute ${fmt(d.cap)}</span></div>${costH(c)}<div class="row"><div class="qty"><button data-yq="${k}:-1" aria-label="Moins">−</button><input type="number" min="1" value="${n}" data-yn="${k}" aria-label="Quantité"><button data-yq="${k}:1" aria-label="Plus">+</button></div><span class="mut">${fmtT(stime(d.cost))}/u</span><button class="pri" data-sh="${k}" data-cost="${c.join(',')}" ${m.length?'data-lock="1" disabled':''}>Construire</button></div>${reqH(m)}</div>`}
   return h;
 }
@@ -633,8 +637,8 @@ document.addEventListener('click',e=>{
   if(D.rs){const k=D.rs,d=R[k],to=rl(k)+1,c=costOf(d,to);if(G.rq||missing(d.req).length)return;if(d.x&&G.x<d.x)return toast('Exotique insuffisant.');if(!pay(c))return;if(d.x)G.x-=d.x;const T=rtime(c);G.rq={k,to,left:T,total:T};renderPanel();return}
   if(D.piv){const[k,o]=D.piv.split(':');const n=PIV[k].o.find(x=>x.k===o).n;modal('Choisir '+n+' ?','<p>Ce choix est définitif et ferme l’autre voie.</p>',[{l:'Annuler'},{l:'Confirmer',p:1,f:()=>{G.piv[k]=o;log('Doctrine choisie : '+n+'.','i');renderPanel()}}]);return}
   if(D.yq){const[k,v]=D.yq.split(':');yq[k]=Math.max(1,(yq[k]||1)+ +v);renderPanel();return}
-  if(D.sat){const p=P(),n=yq.sat||1,c=SAT.cost.map(v=>v*n);if(!pay(c))return toast('Ressources insuffisantes.');G.sq.push({k:'sat',n,p:0,per:stime(SAT.cost),pid:p.id});log('Chantier : '+n+' × satellite solaire pour '+p.name+'.','i');renderPanel();return}
-  if(D.sh){const k=D.sh,n=yq[k]||1,c=S[k].cost.map(v=>v*n);if(!pay(c))return toast('Ressources insuffisantes.');G.sq.push({k,n,p:0,per:stime(S[k].cost),pid:P().id});log('Chantier : '+n+' × '+S[k].n+' en file pour '+P().name+'.','i');renderPanel();return}
+  if(D.sat){const p=P(),n=yq.sat||1,c=SAT.cost.map(v=>v*n);if(missing({yard:1},p).length)return toast('Pas de chantier spatial sur '+p.name+'.');if(!pay(c))return toast('Ressources insuffisantes.');sqOf(p).push({k:'sat',n,p:0,per:stime(SAT.cost,p),pid:p.id});log('Chantier : '+n+' × satellite solaire pour '+p.name+'.','i');renderPanel();return}
+  if(D.sh){const k=D.sh,n=yq[k]||1,c=S[k].cost.map(v=>v*n);const mm=missing(S[k].req,P());if(mm.length)return toast('Requis sur '+P().name+' : '+mm.join(', ')+'.');if(!pay(c))return toast('Ressources insuffisantes.');sqOf(P()).push({k,n,p:0,per:stime(S[k].cost),pid:P().id});log('Chantier : '+n+' × '+S[k].n+' en file pour '+P().name+'.','i');renderPanel();return}
   if(D.dmax){const[k,n]=D.dmax.split(':');disp[k]=+n;renderPanel();return}
   if(D.send){const hg=shipsOf(P()),sh={};for(const k in hg)sh[k]=Math.min(disp[k]||0,hg[k]);send(D.send,G.selPos,sh,cargoSel);return}
   if(D.cgmax){const k=D.cgmax,hg=shipsOf(P()),pick={};for(const j in hg)pick[j]=Math.min(disp[j]||0,hg[j]);const d=distTo(G.selPos),fu=fuel(pick,d),rs=resOf(P());const used=RK.reduce((a,j)=>a+(j===k?0:cargoSel[j]),0);cargoSel[k]=Math.max(0,Math.floor(Math.min(roomFor(pick,d)-used,rs[k]-(k==='d'?fu:0))));renderPanel();return}
